@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Every way to say it</title>
+<meta name="claude:search" content="An animated page where I love you, Rakhi in many languages fills a beating pink heart. Tap to scatter the words and watch them return.">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#2a0a1f;color:#ffe3ef;font-family:Georgia,serif}
+  canvas{display:block;width:100%;height:100%;touch-action:none;cursor:pointer}
+  header{position:fixed;left:0;right:0;top:6vh;text-align:center;pointer-events:none;padding:0 16px}
+  h1{margin:0;font-weight:400;font-size:clamp(24px,6vw,40px)}
+  p{position:fixed;left:0;right:0;bottom:5vh;margin:0;text-align:center;pointer-events:none;opacity:.75}
+</style>
+</head>
+<body>
+
+<canvas id="sky" aria-label="The words I love you in many languages forming a heart"></canvas>
+<p>Pinch and hold to read</p>
+<script>
+// ===== Personalise here =====
+const TITLE = "Every way to say it";
+const PHRASES = [
+  "I love you, Rakhi", "আমি তোমাকে ভালোবাসি, রাখি", "मैं तुमसे प्यार करता हूँ, राखी", "Te amo, Rakhi", "Je t’aime, Rakhi",
+  "Ich liebe dich, Rakhi", "Ti amo, Rakhi", "Eu te amo, Rakhi", "Я тебя люблю, Ракхи", "愛してる、ラーキー", "사랑해, 라키", "我爱你，拉琪",
+  "أحبك يا راخي", "Seni seviyorum, Rakhi", "Σ’ αγαπώ, Ράκχι", "Ik hou van jou, Rakhi", "Jag älskar dig, Rakhi", "Kocham cię, Rakhi",
+  "Aloha wau iā ʻoe, Rakhi", "Nakupenda, Rakhi", "Mahal kita, Rakhi", "Anh yêu em, Rakhi", "ฉันรักคุณ ราขี",
+  "நான் உன்னை காதலிக்கிறேன், ராக்கி", "Aku cinta kamu, Rakhi"
+];
+const COLORS = ["#ff8fc0", "#ffc2dc", "#ff5fa2", "#ffe3ef"];
+// ============================
+
+const canvas = document.getElementById("sky");
+const ctx = canvas.getContext("2d");
+
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let w, h, words = [], border = [], snowmen = [];
+
+// The heart outline (classic parametric heart curve)
+const outline = Array.from({ length: 480 }, (_, i) => {
+  const t = i / 480 * Math.PI * 2;
+  return {
+    x: Math.sin(t) ** 3,
+    y: (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t) + 2.5) / 16
+  };
+});
+
+const scale = () => Math.min(w * 0.43, h * 0.33);
+const font = size => size + "px Georgia, serif";
+
+// Left and right edges of the heart along one horizontal line
+function spans(y) {
+  const xs = [];
+  outline.forEach((a, i) => {
+    const b = outline[(i + 1) % outline.length];
+    if ((a.y > y) !== (b.y > y)) xs.push(a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y));
+  });
+  xs.sort((a, b) => a - b);
+  const out = [];
+  for (let i = 0; i + 1 < xs.length; i += 2) out.push([xs[i], xs[i + 1]]);
+  return out;
+}
+
+// Is a point inside the heart?
+const inHeart = (x, y) => spans(y).some(([l, r]) => x > l && x < r);
+
+// Fill the heart row by row so no two lines overlap
+function layout() {
+  const s = scale(), size = s * 0.036, rowH = size * 1.45;
+  ctx.font = font(100);
+  const list = PHRASES.map(text => ({ text, width: ctx.measureText(text).width * size / 100 }));
+  const next = [];
+  let n = 0;
+  for (let py = -0.92 * s; py < 0.99 * s; py += rowH) {
+    for (const [l, r] of spans(-py / s)) {
+      const room = (r - l) * s - size * 1.6, row = [];
+      let used = 0;
+      for (let k = 0; k < list.length; k++) {
+        const item = list[(n + k) % list.length];
+        if (used + item.width <= room) {
+          row.push(item); used += item.width + size; n += k + 1; k = -1;
+        }
+        if (row.length > 8) break;
+      }
+      if (!row.length) continue;
+      const spare = room - (used - size);
+      const gap = size + (row.length > 1 ? spare / (row.length - 1) : 0);
+      let x = l * s + size * 0.8 + (row.length > 1 ? 0 : spare / 2);
+      for (const item of row) {
+        const old = words[next.length];
+        next.push({
+          text: item.text, size,
+          color: COLORS[next.length % COLORS.length],
+          tx: x + item.width / 2, ty: py,
+          x: old ? old.x : (Math.random() - 0.5) * w,
+          y: old ? old.y : (Math.random() - 0.5) * h,
+          vx: 0, vy: 0
+        });
+        x += item.width + gap;
+      }
+    }
+  }
+  words = next;
+  border = outline.map(p => ({ x: p.x * s * 1.02, y: -p.y * s * 1.02 }));
+  const tip = { x: 0, y: Math.max(...border.map(p => p.y)) + s * 0.04 };
+  snowmen = around(border, s * 0.055, s * 0.035).filter(p => !inHeart(p.x / s / 1.04, -p.y / s / 1.04));
+  snowmen = snowmen.filter(p => Math.hypot(p.x - tip.x, p.y - tip.y) > s * 0.045).concat(tip);
+}
+
+// Evenly spaced spots just outside the border, for the snowmen
+function around(path, spacing, offset) {
+  const spots = [];
+  let walked = spacing;
+  path.forEach((a, i) => {
+    const b = path[(i + 1) % path.length], prev = path[(i + path.length - 1) % path.length];
+    if (walked >= spacing) {
+      const dx = b.x - prev.x, dy = b.y - prev.y, len = Math.hypot(dx, dy) || 1;
+      const spot = { x: a.x + dy / len * offset, y: a.y - dx / len * offset };
+      if (spots.every(q => Math.hypot(q.x - spot.x, q.y - spot.y) > spacing * 0.8)) {
+        spots.push(spot);
+        walked = 0;
+      }
+    }
+    walked += Math.hypot(b.x - a.x, b.y - a.y);
+  });
+  return spots;
+}
+
+// ---------- Zoom and pan ----------
+const view = { z: 1, x: 0, y: 0 };   // what is on screen
+const goal = { z: 1, x: 0, y: 0 };   // where it is gliding to
+const fingers = new Map();
+let moved = 0, pinched = false;
+let back = null;                    // the glide back to the full heart
+
+function zoomAt(cx, cy, z) {
+  z = Math.min(8, Math.max(1, z));
+  const px = cx - w / 2, py = cy - h / 2, k = z / goal.z;
+  goal.x = px - (px - goal.x) * k;
+  goal.y = py - (py - goal.y) * k;
+  goal.z = z;
+  if (z === 1) goal.x = goal.y = 0;
+}
+
+function scatter(cx, cy) {
+  const mx = (cx - w / 2 - view.x) / view.z, my = (cy - h / 2 - view.y) / view.z;
+  for (const p of words) {
+    const a = Math.atan2(p.y - my, p.x - mx) + Math.random() - 0.5;
+    const force = 5 + Math.random() * 9;
+    p.vx += Math.cos(a) * force;
+    p.vy += Math.sin(a) * force;
+  }
+}
+
+canvas.addEventListener("pointerdown", e => {
+  canvas.setPointerCapture(e.pointerId);
+  if (!fingers.size) {
+    moved = 0;
+    pinched = false;
+    back = null;
+    Object.assign(goal, view);       // catch the heart if it is still gliding
+  }
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+});
+
+canvas.addEventListener("pointermove", e => {
+  const old = fingers.get(e.pointerId);
+  if (!old) return;
+  const now = { x: e.clientX, y: e.clientY };
+  const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
+  moved += Math.hypot(now.x - old.x, now.y - old.y);
+  if (other) {
+    moved += 20;
+    pinched = true;
+    const before = Math.hypot(old.x - other.x, old.y - other.y);
+    const after = Math.hypot(now.x - other.x, now.y - other.y);
+    zoomAt((now.x + other.x) / 2, (now.y + other.y) / 2, goal.z * after / (before || 1));
+  }
+  if (goal.z > 1) {
+    goal.x += (now.x - old.x) / fingers.size;
+    goal.y += (now.y - old.y) / fingers.size;
+  }
+  fingers.set(e.pointerId, now);
+});
+
+function lift(e) {
+  fingers.delete(e.pointerId);
+  if (fingers.size) return;
+  if (pinched || goal.z > 1) {        // let go: glide back to the full heart
+    back = { ...view, start: performance.now() };
+    Object.assign(goal, { z: 1, x: 0, y: 0 });
+  } else if (moved <= 10 && e.type === "pointerup") {
+    scatter(e.clientX, e.clientY);    // a tap
+  }
+}
+canvas.addEventListener("pointerup", lift);
+canvas.addEventListener("pointercancel", lift);
+canvas.addEventListener("wheel", e => {
+  e.preventDefault();
+  zoomAt(e.clientX, e.clientY, goal.z * Math.exp(-e.deltaY * 0.002));
+}, { passive: false });
+
+// ---------- Drawing ----------
+function resize() {
+  const d = Math.min(devicePixelRatio || 1, 3);
+  w = innerWidth; h = innerHeight;
+  canvas.width = w * d; canvas.height = h * d;
+  layout();
+}
+
+function draw(t) {
+  const d = canvas.width / w;
+  if (back) {                          // slow start, slow finish
+    const n = calm ? 1 : Math.min(1, Math.max(0, (t - back.start) / 900));
+    const ease = n < 0.5 ? 4 * n ** 3 : 1 - (2 - 2 * n) ** 3 / 2;
+    for (const k of ["z", "x", "y"]) view[k] = back[k] + (goal[k] - back[k]) * ease;
+    if (n === 1) back = null;
+  } else {
+    for (const k of ["z", "x", "y"]) view[k] += (goal[k] - view[k]) * 0.25;
+  }
+  for (const el of document.querySelectorAll("header, p")) el.style.opacity = goal.z > 1.1 ? 0 : "";
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.translate(w / 2 + view.x, h / 2 + view.y);
+  const beat = calm || view.z > 1.2 ? 1 : 1 + 0.025 * Math.max(0, Math.sin(t / 260)) ** 4;
+  ctx.scale(view.z * beat, view.z * beat);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  ctx.beginPath();
+  for (const p of border) ctx.lineTo(p.x, p.y);
+  ctx.closePath();
+  ctx.strokeStyle = "#ff5fa2";
+  ctx.lineWidth = scale() * 0.014;
+  ctx.lineJoin = "round";
+  ctx.stroke();                       // one unbroken line
+
+  ctx.font = font(scale() * 0.032);
+  ctx.fillStyle = "#fff";
+  for (const p of snowmen) ctx.fillText("⛄", p.x, p.y);
+
+  for (const p of words) {
+    p.vx = (p.vx + (p.tx - p.x) * 0.006) * 0.9;
+    p.vy = (p.vy + (p.ty - p.y) * 0.006) * 0.9;
+    p.x += p.vx; p.y += p.vy;
+    ctx.font = font(p.size);
+    ctx.fillStyle = p.color;
+    ctx.fillText(p.text, p.x, p.y);   // real text, so it stays sharp when zoomed
+  }
+  requestAnimationFrame(draw);
+}
+
+addEventListener("resize", resize);
+resize();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
